@@ -224,8 +224,14 @@ function drawHUD(t) {
   rr(W - 322, 18, 300, 96, 16, 'rgba(18,12,38,.72)');
   text('P' + racePos() + ' / 8', W - 42, 66, 44, racePos() === 1 ? '#ffe66d' : '#fff', 'right');
   text('★ ' + stars, W - 42, 98, 20, '#ffe66d', 'right');
-  // title
+  // title, with a soft sunset underline
   text('SUNSET KART GP', W / 2, 52, 30, '#fff', 'center');
+  const titleGrad = ctx.createLinearGradient(W / 2 - 150, 0, W / 2 + 150, 0);
+  titleGrad.addColorStop(0, 'rgba(255,122,217,0)');
+  titleGrad.addColorStop(0.5, 'rgba(255,207,63,.9)');
+  titleGrad.addColorStop(1, 'rgba(255,122,217,0)');
+  ctx.fillStyle = titleGrad;
+  ctx.fillRect(W / 2 - 150, 60, 300, 3);
   // item slot under the title
   rr(W / 2 - 52, 66, 104, 74, 14, item ? 'rgba(255,207,63,.92)' : 'rgba(18,12,38,.55)');
   text(item ? item.toUpperCase() : 'ITEM', W / 2, 100, 17, item ? '#5b2d00' : '#9a93b8', 'center');
