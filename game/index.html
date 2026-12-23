@@ -289,7 +289,7 @@ function drawHUD(t){
  // controls hint
  rr(22,H-86,430,64,14,'rgba(18,12,38,.60)');
  text('↑/W gas   ↓/S brake   ←→/AD steer',40,H-56,18,'#fff');
- text('SPACE item   R restart   mouse: hold + move',40,H-32,16,'#c9c2e8');
+ text('SPACE item   R restart   P pause   M sound',40,H-32,16,'#c9c2e8');
  // minimap (oval) with dots
  const mx=118,my=232,mrx=82,mry=52;
  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=9;ctx.beginPath();ctx.ellipse(mx,my,mrx,mry,0,0,7);ctx.stroke();
@@ -311,10 +311,140 @@ function drawHUD(t){
    text(racePos()===1?'You crossed first. Champion!':'Press R to race again and take P1.',W/2,385,24,'#c9c2e8','center');
    text('[R] restart',W/2,440,22,'#ffd66b','center')}
 }
+// ---------- race polish: pause, speed lines, drift sparks, toasts, confetti ----------
+let paused=false,lastPos=8,posToast='',posToastT=0,lapBannerT=0,seenLap=1;
+const sparks=[],confetti=[];
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='p'||k==='escape'){paused=!paused;if(engGain)engGain.gain.value=0}
+  if(k==='m'){muted=!muted;say(muted?'SOUND OFF':'SOUND ON')}
+});
+function spawnSpark(x,y,vx,vy,col){
+  sparks.push({x,y,vx,vy,life:0.45,col});
+  if(sparks.length>140)sparks.shift();
+}
+function spawnConfetti(){
+  const cols=['#ffcf3f','#ff7ad9','#4fc3ff','#7dff8a','#ffb26b','#ffffff'];
+  for(let i=0;i<160;i++){
+    confetti.push({
+      x:Math.random()*W,
+      y:-20-Math.random()*220,
+      vx:(Math.random()-0.5)*70,
+      vy:90+Math.random()*150,
+      w:6+Math.random()*7,
+      h:9+Math.random()*10,
+      rot:Math.random()*Math.PI,
+      vr:(Math.random()-0.5)*7,
+      col:cols[i%cols.length]
+    });
+  }
+}
+function updatePolish(dt){
+  if(state==='race'&&!finished){
+    const p=racePos();
+    if(p<lastPos){posToast='P'+p+' — NICE PASS!';posToastT=1.6;beep(880,.09,'square',.05)}
+    else if(p>lastPos){posToast='P'+p;posToastT=1.1}
+    lastPos=p;
+    if(lap!==seenLap){seenLap=lap;lapBannerT=2.0;beep(660,.14,'square',.06)}
+    const steering=(keys['arrowleft']||keys['a']||keys['arrowright']||keys['d'])?1:0;
+    if(steering&&speed>maxSpeed*0.55){
+      for(let i=0;i<3;i++){
+        spawnSpark(W/2+(Math.random()-0.5)*190,H-88+Math.random()*26,
+          (Math.random()-0.5)*260,40+Math.random()*90,
+          Math.random()<0.5?'#ffd66b':'#ff9d3c');
+      }
+    }
+    if(boostT>0){
+      for(let i=0;i<2;i++){
+        spawnSpark(W/2+(Math.random()-0.5)*120,H-70,
+          (Math.random()-0.5)*90,190+Math.random()*120,'#6bf1ff');
+      }
+    }
+  }
+  for(let i=sparks.length-1;i>=0;i--){
+    const s=sparks[i];
+    s.life-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=420*dt;
+    if(s.life<=0)sparks.splice(i,1);
+  }
+  if(finished&&confetti.length===0)spawnConfetti();
+  if(!finished&&confetti.length)confetti.length=0;
+  if(state==='grid'){lastPos=8;seenLap=1;posToastT=0;lapBannerT=0}
+  for(const c of confetti){
+    c.x+=c.vx*dt+Math.sin((c.y+c.rot*40)/36)*36*dt;
+    c.y+=c.vy*dt;
+    c.rot+=c.vr*dt;
+    if(c.y>H+30){c.y=-24;c.x=Math.random()*W}
+  }
+  if(posToastT>0)posToastT-=dt;
+  if(lapBannerT>0)lapBannerT-=dt;
+}
+function drawPolish(now){
+  const speedPct=speed/maxSpeed;
+  if(state==='race'&&speedPct>0.72&&!finished){
+    ctx.save();
+    ctx.strokeStyle='rgba(255,255,255,'+(0.10+speedPct*0.16)+')';
+    ctx.lineWidth=3;
+    for(let i=0;i<22;i++){
+      const side=i%2?1:-1;
+      const yy=((i*97+now*900*(0.6+speedPct))%(H+120))-60;
+      const xx=side<0?18+((i*53)%130):W-18-((i*53)%130);
+      const len=46+speedPct*90;
+      ctx.beginPath();
+      ctx.moveTo(xx,yy);
+      ctx.lineTo(xx-side*len*0.22,yy+len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for(const s of sparks){
+    ctx.save();
+    ctx.globalAlpha=Math.max(0,s.life/0.45);
+    ctx.fillStyle=s.col;
+    ctx.beginPath();ctx.arc(s.x,s.y,3.4,0,7);ctx.fill();
+    ctx.restore();
+  }
+  if(lapBannerT>0&&state==='race'){
+    const a=Math.min(1,lapBannerT);
+    ctx.save();ctx.globalAlpha=a;
+    rr(W/2-210,132,420,64,16,'rgba(18,12,38,.78)');
+    text(lap>=totalLaps?'FINAL LAP!':'LAP '+lap+' / '+totalLaps,W/2,176,38,'#ffe66d','center');
+    ctx.restore();
+  }
+  if(posToastT>0){
+    ctx.save();ctx.globalAlpha=Math.min(1,posToastT);
+    text(posToast,W/2,238,40,'#7dff8a','center');
+    ctx.restore();
+  }
+  if(boostT>0&&state==='race'){
+    rr(W/2-92,H-52,184,34,10,'rgba(14,124,134,.82)');
+    text('BOOST!',W/2,H-28,22,'#dffbff','center');
+  }
+  if(shieldT>0&&state==='race'){
+    ctx.save();
+    ctx.strokeStyle='rgba(107,241,255,.75)';ctx.lineWidth=5;
+    ctx.beginPath();ctx.ellipse(W/2,H-128,132,92,0,0,7);ctx.stroke();
+    ctx.restore();
+  }
+  for(const c of confetti){
+    ctx.save();
+    ctx.translate(c.x,c.y);ctx.rotate(c.rot);
+    ctx.fillStyle=c.col;
+    ctx.fillRect(-c.w/2,-c.h/2,c.w,c.h);
+    ctx.restore();
+  }
+  if(paused){
+    ctx.fillStyle='rgba(10,6,26,.62)';ctx.fillRect(0,0,W,H);
+    rr(W/2-260,H/2-120,520,240,24,'rgba(18,12,38,.92)');
+    text('PAUSED',W/2,H/2-38,58,'#ffe66d','center');
+    text('P / ESC resume    R restart    M sound',W/2,H/2+18,22,'#ffffff','center');
+    text('↑/W gas   ↓/S brake   ←→/AD steer   SPACE item',W/2,H/2+58,19,'#c9c2e8','center');
+  }
+}
 // ---------- main loop ----------
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);let dt=Math.min(0.05,(now-last)/1000);last=now;
- update(dt);render(now/1000)}
+ if(!paused){update(dt);updatePolish(dt)}
+ render(now/1000);drawPolish(now/1000)}
 reset();if(DEMO){countT=0.01}requestAnimationFrame(frame);
 // expose for automated checks
 window.__kart={get state(){return state},get speed(){return speed},get lap(){return lap},get pos(){return racePos()},reset};
